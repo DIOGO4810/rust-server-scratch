@@ -1,4 +1,6 @@
+use postgres::Client;
 use rust_echo_server::User;
+use std::error::Error;
 use std::io::{self, Write};
 use std::{
     collections::HashMap,
@@ -8,6 +10,8 @@ use std::{
     sync::{Arc, RwLock},
     thread,
 };
+
+mod db_utils;
 
 fn append_user(users_map_arc: Arc<RwLock<HashMap<String, User>>>, user: User) -> io::Result<usize> {
     fs::create_dir_all("src/data").unwrap();
@@ -45,25 +49,40 @@ fn handle_client(
     Ok(())
 }
 
-fn refill_map(users_map_arc: Arc<RwLock<HashMap<String, User>>>) -> io::Result<()> {
+fn refill_map(
+    users_map_arc: Arc<RwLock<HashMap<String, User>>>,
+    mut db: Client,
+) -> Result<(), Box<dyn Error>> {
     let file = File::open("src/data/usuario.json")?;
     let reader = BufReader::new(file);
 
-    let mut users_map = users_map_arc.write().unwrap();
+    let mut transaction = db.transaction()?;
     for line in reader.lines() {
         let line = line?;
         let clean_line = line.trim();
         let user: User = serde_json::from_str(clean_line)?;
-        users_map.insert(user.nome.clone(), user);
+        let password_str = hex::encode(&user.password);
+
+        transaction.execute(
+            "INSERT INTO users (username, hashed_password) VALUES ($1, $2) ON CONFLICT (username) DO NOTHING",
+            &[&user.nome, &password_str],
+        )?;
+
+        users_map_arc
+            .write()
+            .unwrap()
+            .insert(user.nome.clone(), user);
     }
+    transaction.commit()?;
 
     Ok(())
 }
 
-fn main() -> io::Result<()> {
+fn main() -> Result<(), Box<dyn Error>> {
     let users_map = Arc::new(RwLock::new(HashMap::new()));
     let users_map_arc = Arc::clone(&users_map);
-    refill_map(users_map_arc)?;
+    let db = db_utils::connect_db()?;
+    refill_map(users_map_arc, db)?;
     let listener = TcpListener::bind("127.0.0.1:3000")?;
     for client_socket in listener.incoming() {
         let client_socket = client_socket?;
