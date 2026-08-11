@@ -1,7 +1,10 @@
 use serde::{Deserialize, Serialize};
+use sqlx::prelude::FromRow;
 
-#[derive(Serialize, Deserialize, Debug)]
+#[derive(Serialize, Deserialize, Debug, FromRow)]
 pub struct User {
-    pub nome: String,
-    pub password: Vec<u8>,
+    #[serde(alias = "nome")]
+    pub username: String,
+    #[serde(alias = "password")]
+    pub hashed_password: String,
 }

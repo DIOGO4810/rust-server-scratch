@@ -6,13 +6,13 @@ use std::{
 use rust_echo_server::User;
 use sha2::{Digest, Sha256};
 
-fn hash_string(to_hash: &str) -> Vec<u8> {
+fn hash_string(to_hash: &str) -> String {
     let mut hasher = Sha256::new();
     let password_limpa = to_hash
         .trim()
         .trim_matches(|c: char| c == '\r' || c == '\n');
     hasher.update(password_limpa.as_bytes());
-    hasher.finalize().to_vec()
+    hex::encode(hasher.finalize())
 }
 
 fn send_credentials() -> io::Result<()> {
@@ -21,8 +21,8 @@ fn send_credentials() -> io::Result<()> {
     let mut password = String::new();
     io::stdin().read_line(&mut password).unwrap();
     let user = User {
-        nome: name.trim().to_owned(),
-        password: hash_string(password.trim()),
+        username: name.trim().to_owned(),
+        hashed_password: hash_string(password.trim()),
     };
     println!("{user:?}");
     let mut server_socket = TcpStream::connect("127.0.0.1:3000")?;
